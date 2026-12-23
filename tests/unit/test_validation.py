@@ -3462,6 +3462,11 @@ class TestFinancialCitationVerification:
             ("$250 M&A advisory fee", 250),
             ("$250 K-12 plan", 250),
             ("$5 mil", 5_000_000),
+            ("$5 mln", 5_000_000),
+            ("$5 BLN", 5_000_000_000),
+            ("$5 M-10 M", 5_000_000),
+            ("$5 K-12 K", 5_000),
+            ("$1.5 B-2.5B", 1_500_000_000),
             ("$5 milestone", 5),
             ("$904K/month", 904_000),
             ("$1.2M", 1_200_000),
@@ -3477,8 +3482,9 @@ class TestFinancialCitationVerification:
     def test_currency_suffixes(self, text: str, expected: int) -> None:
         assert NumericalAuditor._extract_dollar_amounts(text) == {expected}
 
-    def test_currency_range(self) -> None:
-        assert NumericalAuditor._extract_dollar_amounts("$5M-$6M") == {5_000_000, 6_000_000}
+    @pytest.mark.parametrize("text", ["$5M-$6M", "$5 M-$6 M"])
+    def test_currency_range(self, text: str) -> None:
+        assert NumericalAuditor._extract_dollar_amounts(text) == {5_000_000, 6_000_000}
 
     @pytest.mark.parametrize(
         ("claim", "source", "supported"),

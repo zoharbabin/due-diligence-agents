@@ -61,6 +61,12 @@ class TestRevenueExtraction:
         assert [item["amount"] for item in amounts] == [5_000_000, 250, 250]
         assert total == 5_000_500
 
+    def test_financial_shorthand_and_spaced_range(self) -> None:
+        findings = [{"description": "$5 mln, $5 BLN and $5 M-10 M"}]
+        amounts, total = ReportDataComputer._extract_financials(findings)
+        assert [item["amount"] for item in amounts] == [5_000_000, 5_000_000_000, 5_000_000]
+        assert total == 5_010_000_000
+
     def test_extracts_arr_from_cross_refs(self) -> None:
         merged = {
             "acme": _subject(
