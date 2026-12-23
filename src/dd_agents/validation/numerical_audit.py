@@ -14,12 +14,12 @@ import glob
 import json
 import logging
 import random
-import re
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from dd_agents.models.audit import AuditCheck
 from dd_agents.utils.constants import FILES_TXT, SEVERITY_P0, SEVERITY_P1, SEVERITY_P2, SEVERITY_P3, SUBJECTS_CSV
+from dd_agents.utils.currency import iter_dollar_amounts
 from dd_agents.validation._finding_filters import is_tamper_finding as _is_tamper_finding
 
 if TYPE_CHECKING:
@@ -328,10 +328,6 @@ class NumericalAuditor:
         verified_count = 0
         checked_count = 0
 
-        dollar_pattern = re.compile(
-            r"\$[\d,]+(?:\.\d+)?(?:\s*[MBKmk](?:illion|illion)?)?",
-        )
-
         for f in findings:
             severity = f.get("severity", SEVERITY_P3)
             if severity not in (SEVERITY_P0, SEVERITY_P1):
@@ -342,14 +338,14 @@ class NumericalAuditor:
 
             # Extract dollar amounts from the finding.
             description = f.get("description", "")
-            finding_amounts = self._extract_dollar_amounts(description, dollar_pattern)
+            finding_amounts = self._extract_dollar_amounts(description)
 
             # Also check exact_quote in citations.
             for cit in f.get("citations", []):
                 if isinstance(cit, dict):
                     quote = cit.get("exact_quote", "")
                     if quote:
-                        finding_amounts.update(self._extract_dollar_amounts(quote, dollar_pattern))
+                        finding_amounts.update(iter_dollar_amounts(quote))
 
             if not finding_amounts:
                 continue  # No financial values to verify
@@ -362,7 +358,7 @@ class NumericalAuditor:
                 continue  # Source not available -- non-blocking
 
             # Verify each amount appears in source.
-            source_amounts = self._extract_dollar_amounts(source_text, dollar_pattern)
+            source_amounts = self._extract_dollar_amounts(source_text)
             unmatched = []
             for amount in finding_amounts:
                 if not self._amount_matches_any(amount, source_amounts, tolerance=0.05):
@@ -476,35 +472,9 @@ class NumericalAuditor:
         return ""
 
     @staticmethod
-    def _extract_dollar_amounts(text: str, pattern: re.Pattern[str] | None = None) -> set[float]:
-        """Extract normalized dollar amounts from text.
-
-        Handles formats like: $1.2M, $1,200,000, $1.98M, $12.53M, $904K.
-        Returns a set of float values in dollars.
-        """
-        if pattern is None:
-            pattern = re.compile(r"\$[\d,]+(?:\.\d+)?(?:\s*[MBKmk](?:illion|illion)?)?")
-
-        amounts: set[float] = set()
-        for match in pattern.finditer(text):
-            raw = match.group(0).replace("$", "").replace(",", "").strip()
-            multiplier = 1.0
-            # Check for suffix multipliers.
-            lower = raw.lower()
-            if lower.endswith("m") or "million" in lower:
-                raw = re.sub(r"[MmBbKk](?:illion)?$", "", raw).strip()
-                multiplier = 1_000_000.0
-            elif lower.endswith("b") or "billion" in lower:
-                raw = re.sub(r"[MmBbKk](?:illion)?$", "", raw).strip()
-                multiplier = 1_000_000_000.0
-            elif lower.endswith("k"):
-                raw = re.sub(r"[MmBbKk]$", "", raw).strip()
-                multiplier = 1_000.0
-            try:
-                amounts.add(float(raw) * multiplier)
-            except ValueError:
-                continue
-        return amounts
+    def _extract_dollar_amounts(text: str) -> set[float]:
+        """Return distinct dollar values for citation matching."""
+        return set(iter_dollar_amounts(text))
 
     @staticmethod
     def _amount_matches_any(

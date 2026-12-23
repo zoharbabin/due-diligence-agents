@@ -36,6 +36,31 @@ def _subject(
 class TestRevenueExtraction:
     """Test revenue extraction from cross-reference data."""
 
+    def test_monthly_fees_and_magnitude_suffixes(self) -> None:
+        subject = _subject(
+            "Sample",
+            findings=[
+                {
+                    "severity": "P1",
+                    "title": "$250 monthly",
+                    "description": "$1 million, $250 monthly and $904K/month",
+                }
+            ],
+            cross_references=[{"data_point": "Revenue", "reference_value": "$50,000 monthly"}],
+        )
+        result = ReportDataComputer().compute({"sample": subject})
+
+        assert [item["amount"] for item in result.extracted_amounts] == [250, 1_000_000, 250, 904_000]
+        assert result.total_arr_mentioned == 1_904_500
+        assert result.revenue_by_subject == {"sample": 50_000}
+        assert result.total_contracted_arr == 50_000
+
+    def test_abbreviations_and_compound_terms(self) -> None:
+        findings = [{"description": "$5 mil, $250 M&A advisory fee and $250 K-12 plan"}]
+        amounts, total = ReportDataComputer._extract_financials(findings)
+        assert [item["amount"] for item in amounts] == [5_000_000, 250, 250]
+        assert total == 5_000_500
+
     def test_extracts_arr_from_cross_refs(self) -> None:
         merged = {
             "acme": _subject(

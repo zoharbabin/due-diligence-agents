@@ -3451,6 +3451,57 @@ class TestFinancialCitationVerification:
         amounts = NumericalAuditor._extract_dollar_amounts("Burn rate $904K/month")
         assert any(abs(a - 904_000.0) < 1 for a in amounts)
 
+    @pytest.mark.parametrize(
+        ("text", "expected"),
+        [
+            ("$50,000 monthly", 50_000),
+            ("$250 monthly", 250),
+            ("$50,000 per month", 50_000),
+            ("$250 Bonus", 250),
+            ("$250 kickoff", 250),
+            ("$250 M&A advisory fee", 250),
+            ("$250 K-12 plan", 250),
+            ("$5 mil", 5_000_000),
+            ("$5 milestone", 5),
+            ("$904K/month", 904_000),
+            ("$1.2M", 1_200_000),
+            ("$1 million", 1_000_000),
+            ("$1 MM", 1_000_000),
+            ("$1mn", 1_000_000),
+            ("$1 billion", 1_000_000_000),
+            ("$1bn", 1_000_000_000),
+            ("$1b", 1_000_000_000),
+            ("$ 2.5 Thousand.", 2_500),
+        ],
+    )
+    def test_currency_suffixes(self, text: str, expected: int) -> None:
+        assert NumericalAuditor._extract_dollar_amounts(text) == {expected}
+
+    def test_currency_range(self) -> None:
+        assert NumericalAuditor._extract_dollar_amounts("$5M-$6M") == {5_000_000, 6_000_000}
+
+    @pytest.mark.parametrize(
+        ("claim", "source", "supported"),
+        [("$250 monthly", "$250 per month", True), ("$250M", "$250 monthly", False)],
+    )
+    def test_monthly_fee_citation(self, tmp_path: Path, claim: str, source: str, supported: bool) -> None:
+        merged = tmp_path / "findings" / "merged"
+        merged.mkdir(parents=True)
+        finding = {
+            "severity": "P1",
+            "description": claim,
+            "citations": [{"source_path": "fees.txt", "exact_quote": source}],
+        }
+        (merged / "sample.json").write_text(json.dumps({"findings": [finding]}))
+        text_dir = tmp_path / "text"
+        text_dir.mkdir()
+        (text_dir / "fees.txt.md").write_text(source)
+
+        result = NumericalAuditor(run_dir=tmp_path).check_financial_citations(text_dir)
+        assert result.details["checked"] == 1
+        assert result.passed is supported
+        assert result.details["verified"] == int(supported)
+
     def test_amount_matches_within_tolerance(self) -> None:
         # $1.98M should match $1,983,348 within 5%
         assert NumericalAuditor._amount_matches_any(1_980_000, {1_983_348}, tolerance=0.05)

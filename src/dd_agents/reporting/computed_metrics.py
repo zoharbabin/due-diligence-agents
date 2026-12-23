@@ -35,13 +35,11 @@ from dd_agents.utils.constants import (
     _sev_count_init,
     is_synthetic_subject,
 )
+from dd_agents.utils.currency import iter_dollar_amounts
 
 logger = logging.getLogger(__name__)
 
 _SEVERITY_WEIGHTS = SEVERITY_WEIGHTS
-
-# Regex for extracting dollar amounts from finding text (D3)
-_DOLLAR_RE = re.compile(r"\$\s*([\d,]+(?:\.\d+)?)\s*([KMBkmb])?")
 
 # Pattern for detecting data-room folder names used as categories
 _DATAROOM_FOLDER_RE = re.compile(r"^\d+[\._]\d*[\._]?\s*")
@@ -662,28 +660,6 @@ def _normalize_category(category: str, domain: str) -> str:
     if _DATAROOM_FOLDER_RE.match(cat_lower):
         return "Other"
     return category
-
-
-def _extract_dollar_amounts(text: str) -> list[float]:
-    """Extract dollar amounts from text. Returns list of amounts in dollars."""
-    amounts: list[float] = []
-    for match in _DOLLAR_RE.finditer(text):
-        raw = match.group(1).replace(",", "")
-        try:
-            value = float(raw)
-        except ValueError:
-            continue
-        suffix = match.group(2)
-        if suffix:
-            suffix = suffix.upper()
-            if suffix == "K":
-                value *= 1_000
-            elif suffix == "M":
-                value *= 1_000_000
-            elif suffix == "B":
-                value *= 1_000_000_000
-        amounts.append(value)
-    return amounts
 
 
 def _topic_matches(text: str, keywords: list[str]) -> bool:
@@ -1795,8 +1771,7 @@ class ReportDataComputer:
         total = 0.0
         for f in all_findings:
             text = f"{f.get('title', '')} {f.get('description', '')}"
-            amounts = _extract_dollar_amounts(text)
-            for amt in amounts:
+            for amt in iter_dollar_amounts(text):
                 extracted.append(
                     {
                         "subject": f.get("_subject", ""),
@@ -1849,9 +1824,8 @@ class ReportDataComputer:
                 # Prefer reference_value (source of truth) then contract_value
                 for field in ("reference_value", "contract_value"):
                     raw = str(xr.get(field, ""))
-                    amounts = _extract_dollar_amounts(raw)
-                    if amounts:
-                        candidate = max(amounts)
+                    candidate = max(iter_dollar_amounts(raw), default=None)
+                    if candidate is not None:
                         if candidate > best:
                             best = candidate
                         break  # found a value from this field, stop
