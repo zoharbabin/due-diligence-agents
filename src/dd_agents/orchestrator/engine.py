@@ -3865,6 +3865,7 @@ class PipelineEngine:
         auditor = NumericalAuditor(
             run_dir=state.run_dir,
             inventory_dir=inv_dir,
+            project_dir=state.project_dir,
         )
 
         # Load numerical manifest

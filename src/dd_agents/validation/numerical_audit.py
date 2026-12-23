@@ -10,7 +10,7 @@ durations, negations) so fabricated or materially-edited quotes are caught.
 
 from __future__ import annotations
 
-import glob
+import errno
 import json
 import logging
 import random
@@ -58,11 +58,14 @@ class NumericalAuditor:
         run_dir: Path,
         inventory_dir: Path | None = None,
         prior_manifest: NumericalManifest | None = None,
+        *,
+        project_dir: Path | None = None,
     ) -> None:
         self.run_dir = run_dir
         self.inventory_dir = inventory_dir or run_dir
         self.prior_manifest = prior_manifest
-        self._findings_cache: list[dict[str, Any]] | None = None
+        self.project_dir = project_dir
+        self._findings_cache: list[tuple[str, dict[str, Any]]] | None = None
 
     # ------------------------------------------------------------------ #
     # full audit
@@ -304,6 +307,11 @@ class NumericalAuditor:
     def check_financial_citations(self, text_dir: Path | None = None) -> AuditCheck:
         """Spot-check that financial values in P0/P1 findings appear in their cited source.
 
+        Pass the extraction project directory as ``project_dir`` when constructing
+        the auditor for relative citations. A qualified path never falls back to a
+        basename in another directory. Missing or ambiguous evidence is non-blocking
+        and does not count as verified.
+
         For each P0/P1 finding that contains dollar amounts, this layer:
         1. Extracts all dollar amounts from the finding's exact_quote and description.
         2. Loads the referenced source file's extracted text.
@@ -332,7 +340,7 @@ class NumericalAuditor:
             r"\$[\d,]+(?:\.\d+)?(?:\s*[MBKmk](?:illion|illion)?)?",
         )
 
-        for f in findings:
+        for subject, f in findings:
             severity = f.get("severity", SEVERITY_P3)
             if severity not in (SEVERITY_P0, SEVERITY_P1):
                 continue
@@ -345,7 +353,8 @@ class NumericalAuditor:
             finding_amounts = self._extract_dollar_amounts(description, dollar_pattern)
 
             # Also check exact_quote in citations.
-            for cit in f.get("citations", []):
+            citations = f.get("citations", [])
+            for cit in citations:
                 if isinstance(cit, dict):
                     quote = cit.get("exact_quote", "")
                     if quote:
@@ -356,8 +365,10 @@ class NumericalAuditor:
 
             checked_count += 1
 
-            # Load cited source text.
-            source_text = self._load_cited_source_text(f, text_dir)
+            # Layer 6 checks the first cited source.
+            if not citations or not isinstance(citations[0], dict):
+                continue
+            source_text = self._load_citation_source_text(citations[0], text_dir, subject)
             if not source_text:
                 continue  # Source not available -- non-blocking
 
@@ -416,7 +427,7 @@ class NumericalAuditor:
         checked = 0
         mismatched = 0
         failures: list[str] = []
-        for f in self._load_merged_findings():
+        for subject, f in self._load_merged_findings():
             if f.get("severity") not in (SEVERITY_P0, SEVERITY_P1):
                 continue
             # Skip deterministic tamper findings: their exact_quote IS attacker-
@@ -432,7 +443,7 @@ class NumericalAuditor:
                 quote = cit.get("exact_quote", "") or ""
                 if not quote:
                     continue
-                source_text = self._load_citation_source_text(cit, text_dir)
+                source_text = self._load_citation_source_text(cit, text_dir, subject)
                 if not source_text:
                     continue  # No real source to compare — non-blocking (Layer 6 parity).
                 checked += 1
@@ -456,23 +467,76 @@ class NumericalAuditor:
             rule="Layer 7: P0/P1 exact_quotes are faithful to source (numbers, durations, negations).",
         )
 
-    def _load_citation_source_text(self, citation: dict[str, Any], text_dir: Path) -> str:
-        """Load extracted text for a single citation's ``source_path``.
+    def _citation_text_path(self, source_path: str, text_dir: Path, subject: str) -> Path | None:
+        """Use exact extraction names or known legacy layouts, never inferred path suffixes."""
+        from dd_agents.extraction.pipeline import ExtractionPipeline
 
-        Per-citation companion to :meth:`_load_cited_source_text` (which only
-        resolves the finding's first citation). Returns ``""`` for synthetic or
-        unresolvable paths so callers treat them as non-blocking.
-        """
-        source_path = citation.get("source_path", "")
-        if not source_path or source_path.startswith("["):
-            return ""
-        basename = source_path.rsplit("/", 1)[-1] if "/" in source_path else source_path
-        for suffix in [".md", ""]:
-            for txt_file in text_dir.rglob(f"{glob.escape(basename)}{suffix}"):
+        source = Path(source_path)
+        if not source.name or ".." in source.parts:
+            return None
+        bare_name = len(source.parts) == 1
+
+        # Reproduce step 5's input, including the project prefix used to hash long names.
+        if self.project_dir is not None:
+            if source.is_absolute():
+                if not source.is_relative_to(self.project_dir) or source == self.project_dir:
+                    return None
+                source = source.relative_to(self.project_dir)
+            candidate = text_dir / ExtractionPipeline._safe_text_name(str(self.project_dir / source))
+            if candidate.parent == text_dir and candidate.is_file():
+                return candidate
+
+        # A flattened or hashed extraction alias is distinct from a literal legacy name.
+        markdown = f"{source.name}.md"
+        alias = ExtractionPipeline._safe_text_name(str(source))
+        if alias != markdown:
+            candidate = text_dir / alias
+            if candidate.parent == text_dir and candidate.is_file():
+                return candidate
+        if source.is_absolute():
+            return None
+
+        exact_dir = text_dir
+        for part in source.parent.parts:
+            exact_dir = exact_dir / part
+            if exact_dir.is_symlink():
+                return None
+
+        directories = [exact_dir]
+        if bare_name and subject not in (".", ".."):
+            owner = text_dir / subject
+            if not owner.is_symlink():
+                directories.append(owner)
+
+        # Legacy indexes use either spelling. Neither wins when both exist.
+        match = None
+        for directory in directories:
+            for filename in (source.name, markdown):
+                candidate = directory / filename
                 try:
-                    return txt_file.read_text(errors="replace")[:500_000]
-                except OSError:
-                    continue
+                    if not candidate.is_file():
+                        continue
+                except OSError as exc:
+                    if exc.errno == errno.ENAMETOOLONG:  # Adding .md can exceed the filesystem limit.
+                        continue
+                    raise
+                if match is not None:
+                    return None
+                match = candidate
+        return match
+
+    def _load_citation_source_text(self, citation: dict[str, Any], text_dir: Path, subject: str) -> str:
+        """Missing and synthetic sources are non-blocking for both citation layers."""
+        source_path = citation.get("source_path", "")
+        if not source_path or source_path.startswith("[synthetic:"):
+            return ""
+        try:
+            path = self._citation_text_path(source_path, text_dir, subject)
+            if path is not None and not path.is_symlink():
+                with path.open(encoding="utf-8", errors="replace") as stream:
+                    return stream.read(500_000)
+        except OSError:
+            return ""
         return ""
 
     @staticmethod
@@ -522,29 +586,6 @@ class NumericalAuditor:
                 return True
         return False
 
-    def _load_cited_source_text(self, finding: dict[str, Any], text_dir: Path) -> str:
-        """Load extracted text for the first citation's source file."""
-        citations = finding.get("citations", [])
-        if not citations:
-            return ""
-        cit = citations[0] if isinstance(citations[0], dict) else {}
-        source_path = cit.get("source_path", "")
-        if not source_path or source_path.startswith("["):
-            return ""
-
-        # Try to find the extracted text file.
-        # Source path might be like "1. Due Diligence/Finance/file.xlsx"
-        # Extracted text would be at text_dir/subject/file.xlsx.md
-        basename = source_path.rsplit("/", 1)[-1] if "/" in source_path else source_path
-        # Search text_dir recursively for the basename (with .md suffix).
-        for suffix in [".md", ""]:
-            for txt_file in text_dir.rglob(f"{glob.escape(basename)}{suffix}"):
-                try:
-                    return txt_file.read_text(errors="replace")[:500_000]  # Cap at 500K chars
-                except OSError:
-                    continue
-        return ""
-
     # ------------------------------------------------------------------ #
     # private helpers
     # ------------------------------------------------------------------ #
@@ -592,28 +633,28 @@ class NumericalAuditor:
                 # For entries beyond N001-N010, accept the manifest value
                 return None
 
-    def _cached_findings(self) -> list[dict[str, Any]]:
-        """Load ALL findings (including clean results) once and cache them."""
+    def _cached_findings(self) -> list[tuple[str, dict[str, Any]]]:
+        """Cache each finding with the subject that owns its merged file."""
         if self._findings_cache is not None:
             return self._findings_cache
         merged_dir = self.run_dir / "findings" / "merged"
         if not merged_dir.exists():
             self._findings_cache = []
             return self._findings_cache
-        all_findings: list[dict[str, Any]] = []
+        all_findings: list[tuple[str, dict[str, Any]]] = []
         for jf in sorted(merged_dir.glob("*.json")):
             try:
                 data = json.loads(jf.read_text(encoding="utf-8"))
-                findings = data.get("findings", [])
-                all_findings.extend(findings)
+                subject = jf.stem
+                all_findings.extend((subject, finding) for finding in data.get("findings", []))
             except (json.JSONDecodeError, OSError):
                 continue
         self._findings_cache = all_findings
         return self._findings_cache
 
-    def _load_merged_findings(self) -> list[dict[str, Any]]:
+    def _load_merged_findings(self) -> list[tuple[str, dict[str, Any]]]:
         """Load findings excluding ``domain_reviewed_no_issues`` (clean results)."""
-        return [f for f in self._cached_findings() if f.get("category") != "domain_reviewed_no_issues"]
+        return [item for item in self._cached_findings() if item[1].get("category") != "domain_reviewed_no_issues"]
 
     def _count_merged_findings(self) -> int:
         """N003: count total findings from merged dir, excluding domain_reviewed_no_issues."""
@@ -633,13 +674,13 @@ class NumericalAuditor:
 
         return sum(
             1
-            for f in self._load_merged_findings()
+            for _, f in self._load_merged_findings()
             if ReportDataComputer._recalibrate_severity(f).get("severity") == severity
         )
 
     def _count_clean_results(self) -> int:
         """N008: count findings with category='domain_reviewed_no_issues'."""
-        return sum(1 for f in self._cached_findings() if f.get("category") == "domain_reviewed_no_issues")
+        return sum(1 for _, f in self._cached_findings() if f.get("category") == "domain_reviewed_no_issues")
 
     def _count_total_gaps(self) -> int:
         """N009: count total gaps from merged subject files.
