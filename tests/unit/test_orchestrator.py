@@ -663,6 +663,36 @@ class TestStep30NumericalAudit:
         assert state.validation_results["numerical_audit"] is False
 
     @pytest.mark.asyncio
+    async def test_step_31_rejects_false_claims_against_hashed_extract(self, tmp_path: Path) -> None:
+        from dd_agents.extraction.pipeline import ExtractionPipeline
+
+        engine = self._make_engine(tmp_path)
+        state = self._make_state(tmp_path)
+        relative = "契" * 70 + "/terms.txt"
+        contract = state.project_dir / relative
+        contract.parent.mkdir()
+        contract.write_text("Payment of $5000 is due in 90 days.")
+        ExtractionPipeline().extract_single(contract, engine._text_dir(state))
+        merged = state.run_dir / "findings" / "merged"
+        merged.mkdir(parents=True, exist_ok=True)
+        finding = {
+            "severity": "P1",
+            "description": "Fee $9000",
+            "citations": [{"source_path": relative, "exact_quote": "Payment is due in 30 days."}],
+        }
+        (merged / "acme.json").write_text(json.dumps({"findings": [finding]}))
+        manifest = {
+            "generated_at": "2026-01-01T00:00:00Z",
+            "numbers": [
+                {"id": f"N{i:03d}", "label": f"m{i}", "value": i, "source_file": "d.csv", "derivation": "count"}
+                for i in range(1, 11)
+            ],
+        }
+        (state.run_dir / "numerical_manifest.json").write_text(json.dumps(manifest))
+        with pytest.raises(BlockingGateError, match="Layer 6:.*Layer 7:"):
+            await engine._step_31_numerical_audit(state)
+
+    @pytest.mark.asyncio
     async def test_step_31_raises_on_audit_failure(self, tmp_path: Path) -> None:
 
         from dd_agents.models.audit import AuditCheck

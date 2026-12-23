@@ -3465,7 +3465,8 @@ class TestFinancialCitationVerification:
         assert result.passed is True
         assert result.details.get("skipped") is True
 
-    def test_check_financial_citations_with_verified_data(self, tmp_path: Path) -> None:
+    @pytest.mark.parametrize("directory", ["finance", "subject_a"], ids=["exact", "legacy-mismatch"])
+    def test_check_financial_citations_with_verified_data(self, tmp_path: Path, directory: str) -> None:
         # Create merged findings dir with a P0 finding.
         merged_dir = tmp_path / "findings" / "merged"
         merged_dir.mkdir(parents=True)
@@ -3488,17 +3489,20 @@ class TestFinancialCitationVerification:
 
         # Create text dir with source file.
         text_dir = tmp_path / "text"
-        (text_dir / "subject_a").mkdir(parents=True)
-        (text_dir / "subject_a" / "balance_sheet.xlsx.md").write_text(
+        (text_dir / directory).mkdir(parents=True)
+        (text_dir / directory / "balance_sheet.xlsx.md").write_text(
             "Cash and equivalents: $1,983,348\nTotal assets: $5,000,000"
         )
 
         auditor = NumericalAuditor(run_dir=tmp_path)
         result = auditor.check_financial_citations(text_dir=text_dir)
         assert result.passed is True
-        assert result.details["verified"] == 1
+        assert result.details["checked"] == 1
+        assert result.details["verified"] == int(directory == "finance")
+        assert result.details["failures"] == []
 
-    def test_check_financial_citations_catches_fabrication(self, tmp_path: Path) -> None:
+    @pytest.mark.parametrize("directory", ["finance", "subject_a"], ids=["exact", "legacy-mismatch"])
+    def test_check_financial_citations_catches_fabrication(self, tmp_path: Path, directory: str) -> None:
         # Create merged findings with fabricated value.
         merged_dir = tmp_path / "findings" / "merged"
         merged_dir.mkdir(parents=True)
@@ -3521,13 +3525,19 @@ class TestFinancialCitationVerification:
 
         # Source actually has different values.
         text_dir = tmp_path / "text"
-        (text_dir / "subject_a").mkdir(parents=True)
-        (text_dir / "subject_a" / "tax_return.pdf.md").write_text(
+        (text_dir / directory).mkdir(parents=True)
+        (text_dir / directory / "tax_return.pdf.md").write_text(
             "Current deferred revenue: $9,086,173\nPrior year: $12,088,616"
         )
 
         auditor = NumericalAuditor(run_dir=tmp_path)
         result = auditor.check_financial_citations(text_dir=text_dir)
-        assert result.passed is False
         assert result.details["checked"] == 1
-        assert len(result.details["failures"]) > 0
+        assert result.details["verified"] == 0
+        if directory == "finance":
+            assert result.passed is False
+            assert len(result.details["failures"]) > 0
+        else:
+            # Missing evidence is non-blocking, not proof of the cited amounts.
+            assert result.passed is True
+            assert result.details["failures"] == []
