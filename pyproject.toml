@@ -80,8 +80,8 @@ dev = [
     "pytest-asyncio>=0.23",
     "pytest-cov>=5.0",
     "pytest-timeout>=2.3",
-    "ruff==0.17.5",
-    "mypy==2.4.1",
+    "ruff==0.17.8",
+    "mypy==2.5.0",
     "pre-commit>=3.0",
     # API tests: the app extra plus httpx for the FastAPI TestClient.
     "fastapi>=0.115",
