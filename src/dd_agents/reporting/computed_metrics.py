@@ -1177,16 +1177,17 @@ class ReportDataComputer:
         return min(round(raw, 1), 100.0)
 
     @staticmethod
-    def _compute_hhi(subject_finding_counts: dict[str, int]) -> float:
-        """Compute Herfindahl-Hirschman Index from finding distribution.
+    def _compute_hhi(revenue_by_subject: dict[str, float]) -> float:
+        """Compute Herfindahl-Hirschman Index from the revenue distribution.
 
-        HHI = sum((share_i * 100)^2) where share_i = count_i / total.
-        Range: 10000/N (equal) to 10000 (single subject).
+        HHI = sum((share_i * 100)^2) where share_i = revenue_i / total.
+        Range: 10000/N (equal) to 10000 (single subject). Returns 0.0 when no
+        subject has revenue data, so concentration is never inferred without it.
         """
-        total = sum(subject_finding_counts.values())
-        if total == 0:
+        total = sum(revenue_by_subject.values())
+        if total <= 0:
             return 0.0
-        return sum(((count / total) * 100) ** 2 for count in subject_finding_counts.values())
+        return sum(((revenue / total) * 100) ** 2 for revenue in revenue_by_subject.values())
 
     def compute(
         self,
@@ -1209,7 +1210,6 @@ class ReportDataComputer:
         gap_priority_counts: dict[str, int] = defaultdict(int)
         gap_type_counts: dict[str, int] = defaultdict(int)
         governance_scores: dict[str, float] = {}
-        subject_finding_counts: dict[str, int] = defaultdict(int)
         subject_risk_raw: dict[str, dict[str, int]] = defaultdict(_sev_count_init)
 
         # Cross-reference tracking
@@ -1243,7 +1243,6 @@ class ReportDataComputer:
             ]
             total_findings += len(counted_findings)
             total_gaps += len(gaps)
-            subject_finding_counts[csn] = len(counted_findings)
 
             # Governance
             gov = data.get("governance_resolution_pct")
@@ -1343,8 +1342,6 @@ class ReportDataComputer:
         avg_gov = sum(governance_scores.values()) / len(governance_scores) if governance_scores else 0.0
         unresolved = sum(1 for v in governance_scores.values() if v < 100.0)
 
-        concentration_hhi = self._compute_hhi(subject_finding_counts)
-
         match_rate = xref_matches / total_xrefs if total_xrefs > 0 else 0.0
 
         # --- Rendering overhaul: material/noise/data-quality three-way split ---
@@ -1392,6 +1389,7 @@ class ReportDataComputer:
         # --- Issue #102: Revenue-at-Risk ---
         revenue_by_subject = self._extract_revenue_from_cross_refs(merged_data)
         total_contracted_arr = sum(revenue_by_subject.values())
+        concentration_hhi = self._compute_hhi(revenue_by_subject)
 
         # --- Issue #113: Topic classification, health tiers, recommendations ---
         topic_findings = self._classify_by_topic(all_findings)
@@ -1412,6 +1410,7 @@ class ReportDataComputer:
             governance_scores,
             concentration_hhi,
             entity_count,
+            len(revenue_by_subject),
         )
         section_rag = self._compute_section_rag(
             severity_counts,
@@ -2119,6 +2118,7 @@ class ReportDataComputer:
         governance_scores: dict[str, float],
         concentration_hhi: float,
         total_subjects: int,
+        subjects_with_revenue: int,
     ) -> list[dict[str, str]]:
         """Generate prioritized recommendations from data patterns."""
         recs: list[dict[str, str]] = []
@@ -2198,7 +2198,8 @@ class ReportDataComputer:
                     "priority": "High",
                     "title": "Negotiate Customer Concentration Protection",
                     "description": (
-                        f"HHI concentration index of {concentration_hhi:.0f} indicates high customer concentration. "
+                        f"HHI concentration index of {concentration_hhi:.0f} indicates high customer concentration, "
+                        f"based on revenue data for {subjects_with_revenue} of {total_subjects} entities. "
                         "Consider earn-out tied to customer retention (10-30% of consideration) "
                         "or escrow holdback for 12-24 months."
                     ),
