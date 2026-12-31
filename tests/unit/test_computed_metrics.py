@@ -15,6 +15,8 @@ Covers:
 
 from __future__ import annotations
 
+from typing import Any
+
 import pytest
 
 from dd_agents.reporting.computed_metrics import (
@@ -50,6 +52,17 @@ def _make_gap(
     gap_type: str = "Missing_Doc",
 ) -> dict[str, str]:
     return {"priority": priority, "gap_type": gap_type, "missing_item": "MSA", "risk_if_missing": "Risk"}
+
+
+def _make_revenue_subject(name: str, arr: str, findings: int = 1) -> dict[str, Any]:
+    return {
+        "subject": name,
+        "findings": [_make_finding() for _ in range(findings)],
+        "gaps": [],
+        "cross_references": [
+            {"data_point": "ARR", "contract_value": arr, "reference_value": arr, "match_status": "match"}
+        ],
+    }
 
 
 def _make_merged_data(
@@ -245,31 +258,44 @@ class TestReportDataComputer:
         assert result.total_gaps == 0
 
     def test_concentration_hhi_single_customer(self) -> None:
-        computer = ReportDataComputer()
-        data = {
-            "c": {
-                "subject": "C",
-                "findings": [_make_finding(severity="P1")],
-                "gaps": [],
-            }
-        }
-        result = computer.compute(data)
-        # Single customer -> HHI = 10000 (100%^2 * 100)
+        result = ReportDataComputer().compute({"c": _make_revenue_subject("C", "$500,000")})
+        # Single customer -> HHI = 100^2
         assert result.concentration_hhi == pytest.approx(10000.0)
 
     def test_concentration_hhi_even_distribution(self) -> None:
-        computer = ReportDataComputer()
-        data = {
-            f"c{i}": {
-                "subject": f"Subject {i}",
-                "findings": [_make_finding()],
-                "gaps": [],
-            }
-            for i in range(4)
-        }
-        result = computer.compute(data)
+        data = {f"c{i}": _make_revenue_subject(f"Subject {i}", "$100,000") for i in range(4)}
+        result = ReportDataComputer().compute(data)
         # 4 equal subjects: HHI = 4 * (25^2) = 2500
         assert result.concentration_hhi == pytest.approx(2500.0)
+
+    def test_concentration_hhi_follows_revenue_not_finding_counts(self) -> None:
+        """A customer with most of the revenue but few findings drives the index."""
+        data = {
+            "a": _make_revenue_subject("A", "$800,000", findings=1),
+            "b": _make_revenue_subject("B", "$100,000", findings=9),
+            "c": _make_revenue_subject("C", "$100,000", findings=9),
+        }
+        result = ReportDataComputer().compute(data)
+        # 80^2 + 10^2 + 10^2
+        assert result.concentration_hhi == pytest.approx(6600.0)
+
+    def test_concentration_hhi_zero_without_revenue_data(self) -> None:
+        """Findings alone say nothing about customer concentration."""
+        data = {"c": {"subject": "C", "findings": [_make_finding(severity="P1")], "gaps": []}}
+        result = ReportDataComputer().compute(data)
+        assert result.concentration_hhi == 0.0
+        assert not any("Concentration" in r["title"] for r in result.recommendations)
+
+    def test_concentration_recommendation_states_revenue_coverage(self) -> None:
+        data = {
+            "a": _make_revenue_subject("A", "$800,000"),
+            "b": _make_revenue_subject("B", "$200,000"),
+            "c": {"subject": "C", "findings": [_make_finding()], "gaps": []},
+        }
+        result = ReportDataComputer().compute(data)
+        [rec] = [r for r in result.recommendations if "Concentration" in r["title"]]
+        assert "HHI concentration index of 6800" in rec["description"]
+        assert "revenue data for 2 of 3 entities" in rec["description"]
 
     def test_top_subjects_by_risk_sorted(self) -> None:
         computer = ReportDataComputer()
@@ -279,8 +305,8 @@ class TestReportDataComputer:
         first = result.top_subjects_by_risk[0]
         assert first == "subject_a"  # Has P0 finding
 
-    def test_hhi_zero_findings_no_division_by_zero(self) -> None:
-        """HHI with zero total findings should return 0.0, not raise."""
+    def test_hhi_empty_subject_no_division_by_zero(self) -> None:
+        """HHI for a subject with no findings or revenue should return 0.0, not raise."""
         computer = ReportDataComputer()
         data = {"c": {"subject": "C", "findings": [], "gaps": []}}
         result = computer.compute(data)
