@@ -20,6 +20,8 @@ from dd_agents.agents.severity_thresholds import (
     ARR_MISMATCH_P1_PCT,
     COC_AUTOTERM_REVENUE_PCT,
     COC_REVENUE_PCT,
+    CUSTOMER_CONCENTRATION_P0_PCT,
+    TOP3_CONCENTRATION_P0_PCT,
 )
 from dd_agents.models.enums import AgentName
 from dd_agents.utils.constants import SEVERITY_P0, SEVERITY_P1
@@ -219,7 +221,9 @@ class PromptBuilder:
     # 2.3.0: Finance specialist prompt — added Financial Model Integrity guidance
     # (formula-audit findings: hardcoded overrides, circular refs, broken links)
     # paired with the read_office formula-integrity section (Issue #194).
-    PROMPT_VERSION: str = "2.3.0"
+    # 2.4.0: Finance specialist prompt — added Quality of Earnings guidance
+    # (EBITDA add-backs, recurring vs. project revenue, customer concentration).
+    PROMPT_VERSION: str = "2.4.0"
 
     def __init__(
         self,
@@ -1579,8 +1583,8 @@ class PromptBuilder:
             "third-party IP claims.\n"
             "3. **Undisclosed material contracts** — documents referenced but "
             "not present in the data room. Flag as gap AND finding.\n"
-            "4. **Customer concentration** — single customer >40% of revenue, "
-            "or top 3 customers >70% of revenue.\n"
+            f"4. **Customer concentration** — single customer >{CUSTOMER_CONCENTRATION_P0_PCT}% of revenue, "
+            f"or top 3 customers >{TOP3_CONCENTRATION_P0_PCT}% of revenue.\n"
             "5. **Financial restatements** — corrections to prior financials, "
             "audit qualifications, going concern opinions.\n"
             "6. **Regulatory violations** — active or pending enforcement, "

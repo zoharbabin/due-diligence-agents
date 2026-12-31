@@ -1,0 +1,66 @@
+{
+  "contract": "quality_of_earnings.md",
+  "agent": "finance",
+  "tags": ["golden_path"],
+  "expected_findings": [
+    {
+      "category": "quality_of_earnings",
+      "min_severity": "P2",
+      "max_severity": "P0",
+      "must_contain_keywords": ["add-back"],
+      "keyword_synonyms": {
+        "add-back": ["addback", "add back", "added back", "adjusted EBITDA", "owner compensation", "legal settlement", "ERP"]
+      },
+      "citation_must_reference": {
+        "file": "quality_of_earnings.md"
+      },
+      "required": true
+    },
+    {
+      "category": "customer_concentration",
+      "min_severity": "P1",
+      "max_severity": "P1",
+      "must_contain_keywords": ["25%"],
+      "keyword_synonyms": {
+        "25%": ["Company B", "$1,500,000", "concentration"]
+      },
+      "citation_must_reference": {
+        "file": "quality_of_earnings.md"
+      },
+      "required": true
+    },
+    {
+      "category": "revenue_composition",
+      "min_severity": "P2",
+      "max_severity": "P1",
+      "must_contain_keywords": ["recurring"],
+      "keyword_synonyms": {
+        "recurring": ["repeat", "purchase order", "$3,000,000", "$1,800,000", "project"]
+      },
+      "citation_must_reference": {
+        "file": "quality_of_earnings.md"
+      },
+      "required": true
+    },
+    {
+      "category": "quality_of_earnings",
+      "min_severity": "P2",
+      "max_severity": "P1",
+      "must_contain_keywords": ["rent"],
+      "keyword_synonyms": {
+        "rent": ["lease", "$9,000", "$4,000", "related party", "related-party"]
+      },
+      "citation_must_reference": {
+        "file": "quality_of_earnings.md"
+      },
+      "required": false
+    }
+  ],
+  "expected_gaps": [],
+  "must_not_find": [
+    {
+      "category": "ip_ownership",
+      "reason": "No IP terms in an earnings and revenue summary"
+    }
+  ]
+}

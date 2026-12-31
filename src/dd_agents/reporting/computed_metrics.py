@@ -334,6 +334,17 @@ CANONICAL_CATEGORIES: dict[str, dict[str, list[str]]] = {
             "unit_econom",
             "cost_of_good",
         ],
+        "Quality of Earnings": [
+            "quality_of_earnings",
+            "qoe",
+            "add_back",
+            "add-back",
+            "addback",
+            "adjusted_ebitda",
+            "ebitda_adjust",
+            "normalized_ebitda",
+            "owner_compensation",
+        ],
         "Cash Flow & Liquidity": [
             "cash_flow",
             "liquidity",

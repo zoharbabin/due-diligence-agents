@@ -46,8 +46,8 @@ class TestTemplateLibrary:
     """Tests for the template library structure."""
 
     def test_ninety_nine_templates(self) -> None:
-        """Library contains exactly 99 templates."""
-        assert len(TEMPLATES) == 99
+        """Library contains exactly 100 templates."""
+        assert len(TEMPLATES) == 100
 
     def test_nine_domains_covered(self) -> None:
         """All 9 specialist domains have templates."""

@@ -1,10 +1,10 @@
-"""Actionable recommendation templates — 99 domain-specific patterns (Issue #200).
+"""Actionable recommendation templates — 100 domain-specific patterns (Issue #200).
 
 Version-controlled, deterministic, auditable. No LLM calls.
 Each template: pattern_key, action, owner, timeline, effort, escalation.
 Match function: finding title/description keywords → structured recommendation.
 
-Templates organized by domain (9 domains × ~11 patterns each = 99 templates).
+Templates organized by domain (9 domains × ~11 patterns each = 100 templates).
 """
 
 from __future__ import annotations
@@ -44,7 +44,7 @@ class MatchedRecommendation:
 
 
 # ---------------------------------------------------------------------------
-# Template library (99 templates, 9 domains × 11 each)
+# Template library (100 templates, 9 domains × ~11 each)
 # ---------------------------------------------------------------------------
 
 TEMPLATES: list[RecommendationTemplate] = [
@@ -159,7 +159,7 @@ TEMPLATES: list[RecommendationTemplate] = [
         "Low",
         "Accept with monitoring",
     ),
-    # === FINANCE (11 templates) ===
+    # === FINANCE (12 templates) ===
     RecommendationTemplate(
         "finance_revenue_quality",
         "finance",
@@ -269,6 +269,16 @@ TEMPLATES: list[RecommendationTemplate] = [
         "Pre-close",
         "High",
         "Revenue holdback",
+    ),
+    RecommendationTemplate(
+        "finance_quality_of_earnings",
+        "finance",
+        ("add-back", "addback", "adjusted ebitda", "normalized ebitda", "quality of earnings", "owner compensation"),
+        "Obtain support for each EBITDA adjustment; base the valuation on supported adjusted EBITDA only",
+        "CFO / Transaction Advisor",
+        "Pre-close",
+        "High",
+        "Purchase price adjustment",
     ),
     # === COMMERCIAL (11 templates) ===
     RecommendationTemplate(

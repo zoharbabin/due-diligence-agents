@@ -136,6 +136,23 @@ CATEGORY_SYNONYMS: dict[str, list[str]] = {
         "contract_economics",
         "revenue_schedule",
     ],
+    "quality_of_earnings": [
+        "adjusted_ebitda",
+        "ebitda_adjustments",
+        "ebitda_add_backs",
+        "add_backs",
+        "owner_compensation",
+    ],
+    "customer_concentration": [
+        "concentration_risk",
+        "revenue_concentration",
+        "concentration",
+    ],
+    "revenue_composition": [
+        "revenue_mix",
+        "revenue_quality",
+        "recurring_revenue",
+    ],
     "financial_discrepancy": [
         "fee_discrepancy",
         "financial_inconsistency",
