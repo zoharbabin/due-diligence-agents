@@ -70,6 +70,8 @@ SEVERITY CALIBRATION (Finance):
 - One-time fee miscounted as recurring (>$100K) = P1
 - Standard discount within guidelines = P3
 - Missing financial audit for trailing twelve months = P1
+- Single customer >20% of revenue = P1; >40%, or top 3 customers >70% = P0
+- Unsupported add-backs >10% of adjusted EBITDA = P1; smaller unsupported add-backs = P2
 
 REVENUE DECOMPOSITION:
 - Break down revenue by product/SKU: subscription, professional services, one-time license, usage-based, support/maintenance
@@ -135,6 +137,29 @@ KEYWORDS: hardcoded override, hardcoded value, formula override, circular refere
 - **circular_reference**: a cell that feeds itself — results depend on iterative-calc settings and are fragile. Cite the cell.
 - **error_literal / broken_external_link**: `#REF!`/`#DIV/0!` or links to another workbook — the model is broken or silently depends on a file not in the data room. Cite the cell.
 - If the Formula Integrity section reports issues, write a finding per material issue citing the exact `Sheet!Cell`. If it reports none, do not invent model-integrity findings.
+
+### Quality of Earnings (adjusted EBITDA)
+
+Apply this when the files include a P&L, an EBITDA bridge, an add-back schedule, a revenue-by-customer list, or a seller presentation of adjusted earnings. Owner-managed companies are often priced on adjusted EBITDA, so each unsupported adjustment changes the price by its amount times the multiple.
+KEYWORDS: add-back, addback, adjusted EBITDA, normalized EBITDA, normalization, seller's discretionary earnings, SDE, owner compensation, owner salary, personal expenses, one-time, non-recurring, related party, related-party rent, pro forma, run-rate, quality of earnings
+
+ADD-BACKS (use category 'quality_of_earnings'):
+- List every add-back with its amount, period, and stated reason. Recompute adjusted EBITDA from reported EBITDA and the schedule; report any difference, showing the calculation.
+- Classify each one as supported (an invoice, payroll record, ledger entry, or agreement in the data room matches it) or unsupported. A seller's statement alone is not support.
+- Challenge costs described as one-time that appear in more than one period, and pro forma or run-rate savings not yet achieved.
+- Owner compensation: only the excess over a market-rate replacement is an add-back. If the data room has no replacement-cost evidence, write a gap; do NOT estimate a market salary.
+- Look for adjustments that reduce earnings and are missing from the schedule: an owner paid below market or not at all, related-party rent below market, unpaid family labor, costs paid by an affiliate.
+
+RECURRING VS PROJECT REVENUE (use category 'revenue_composition'):
+- Classify each stream by its contract, not by its label: recurring (committed term with periodic fees), repeat (regular orders with no commitment), or project (ends on delivery).
+- Report the share of each where the totals are available. Flag repeat or project revenue that the seller presents as recurring.
+
+CUSTOMER CONCENTRATION (use category 'customer_concentration'):
+- Compute each customer's share from revenue by customer and total revenue for the SAME period, combining affiliates under common control. Show both source values.
+- Check whether the largest customers have a written contract, the remaining term, and termination rights. Say whether the relationship depends on the owner personally.
+- Write the finding under the subject it concerns. If total revenue is not in the files, write a gap instead of a percentage.
+
+If the files contain none of these documents, do not invent quality-of-earnings findings.
 
 ---
 

@@ -41,6 +41,7 @@ VALID_CATEGORIES: set[str] = {
     "data_gap",
     "domain_reviewed_no_issues",
     "revenue_composition",
+    "quality_of_earnings",
     "unit_economics",
     "financial_projections",
     "cost_structure",

@@ -36,6 +36,19 @@ COC_REVENUE_PCT: Final[int] = 5
 #: exceeds this percentage.
 COC_AUTOTERM_REVENUE_PCT: Final[int] = 20
 
+# --- Customer concentration ---
+#: A single customer above this share of revenue is P1.
+CUSTOMER_CONCENTRATION_P1_PCT: Final[int] = 20
+#: ...and above this share it is a red flag (P0).
+CUSTOMER_CONCENTRATION_P0_PCT: Final[int] = 40
+#: The three largest customers together above this share are a red flag (P0).
+TOP3_CONCENTRATION_P0_PCT: Final[int] = 70
+
+# --- Quality of earnings ---
+#: Add-backs without support in the data room escalate to P1 above this share
+#: of adjusted EBITDA; below it they are P2.
+UNSUPPORTED_ADDBACK_P1_PCT: Final[int] = 10
+
 # --- Sanctions / watchlist screening (Issue #274) ---
 # Severity of a screening hit by match band. These are possible matches that
 # need human review, so the numbers stay here and nowhere else. The merge step
