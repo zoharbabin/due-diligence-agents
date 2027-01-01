@@ -147,7 +147,7 @@ jobs:
         # Read/Write/Delete scope — the repo-description API (PATCH /v2/repositories/...)
         # rejects push-only tokens with 403. A push-scoped token is enough for
         # `docker push` but NOT for updating the description.
-        uses: peter-evans/dockerhub-description@1b9a80c056b620d92cedb9d9b5a223409c68ddfa # v5
+        uses: peter-evans/dockerhub-description@19aa72802ae6730a0c3106ae5a7927a91d2177d4 # v5
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
